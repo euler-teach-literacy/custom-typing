@@ -2,7 +2,7 @@
 #Hotstring C
 #SingleInstance Force
 global version := "4.3"
-menutoggle := 0
+global menutoggle := 0
 global first_copy_prompt := 0
 global started := A_TickCount
 global toggle := false
@@ -18,60 +18,70 @@ global toggle := false
 }
 escholdtime := 0
 
-eschold() {
-    global escholdtime
-    escholdtime += 1
-    if escholdtime == 300
-        ToolTip "script off in 2 sec"
-    if escholdtime == 450
-        ToolTip()
-    if escholdtime == 500
-        MsgBox("Thank you for using CUSTOMTYPING" . version . "by RandomEuler and SaltyFish")
-        ExitApp
-}
+;eschold() {
+;    global escholdtime
+;    escholdtime += 1
+;    if escholdtime == 300
+;        ToolTip "script off in 2 sec"
+;    if escholdtime == 450
+;        ToolTip()
+;    if escholdtime == 500
+;        MsgBox("Thank you for using CUSTOMTYPING" . version . "by RandomEuler and SaltyFish")
+;        ExitApp
+;}
+;
+;~Esc:: SetTimer eschold, 10, 2147483647
+;~Esc up:: {
+;    global escholdtime
+;    SetTimer eschold, 0
+;    escholdtime := 0
+;    ToolTip()
+;}
 
-~Esc:: SetTimer eschold, 10, 2147483647
-~Esc up:: {
-    global escholdtime
-    SetTimer eschold, 0
-    escholdtime := 0
-    ToolTip()
-}
+global a := 1
+
+; !!!!!!!!!!!!!!!!!!!!! chatgpt 在zhang.b.12345账户中 !!!!!!!!!!!!!
+
 ; music
-
-
-#Requires AutoHotkey v2.0
-
+global paused := true        ; !!!!!!!!!!!!!!!!!!!error
 global player := ComObject("WMPlayer.OCX")
 global musicStage := 1
 
 ; =========================  music
 
-PlayFile(file, volume := 100) {
-    global player
-
-    player.URL := A_ScriptDir "\" file
-    player.settings.volume := volume
-    player.controls.play()
-}
-
-; 随机音乐
+; 设置
 ; =========================
 
-play_music() {
-    music_num := Random(1, 7)
+tmin := false
+keepmusic := false
+pauseMusic := true    ; true = 启动时暂停，按 F9 才开始
 
-    switch music_num {
-        case 1:
-            PlayFile("attached_files\resources\1.mp3")
-        default:
-            PlayFile("attached_files\resources\1.mp3")
+dataFile := A_ScriptDir "\attached_files\resources\data.txt"
+
+paused := pauseMusic
+musicStage := 1
+
+; 播放音乐
+; =========================
+if paused = false{
+    PlayFile(file, volume := 100) {
+        global player
+
+        player.URL := A_ScriptDir "\" file
+        player.settings.volume := volume
+        player.controls.play()
     }
 }
+; 随机音乐
+playlist := ["1.mp3", "2.mp3"]
+play_music() {
+    global player, playlist
 
+    music_num := Random(1, 2)
+    mus_to_play := "\attached_files\resources\" . playlist[music_num]
+    PlayFile(mus_to_play)
+}
 ; 10min 音乐
-; =========================
-
 play_999() {
     global player
 
@@ -79,19 +89,17 @@ play_999() {
 
     player.settings.volume := 0
     player.controls.play()
-
-    ; 5 秒淡入
     Loop 50 {
         player.settings.volume := A_Index * 2
         Sleep 100
     }
 }
-
 ; 5:00
-; =========================
-
 Start999() {
-    global player, musicStage
+    global player, musicStage, tmin
+
+    if !tmin
+        return
 
     musicStage := 2
 
@@ -107,38 +115,28 @@ Start999() {
     ; 播放 999
     play_999()
 }
-
 ; 10:00
-; =========================
-
 TenMinutes() {
-    global player, musicStage
-
+    global player, musicStage, tmin
+    if !tmin
+        return
     musicStage := 3
+    player.controls.stop()
 
-    ; 停止 999
-    
-
-    ; 提示
-    ToolTip("You've been using Custom Typing for 10 mins!!") 
-    sleep 1000
+    ToolTip("You've been using Custom Typing for 10 mins!!")
+    Sleep 1000
     HideToolTip()
 
     Sleep 200000
-    player.controls.stop()
-    ; 开始随机音乐
-    play_music()
 
-    ; 检查歌曲是否结束
+    player.controls.stop()
     SetTimer(CheckMusic, 1000)
 }
-
 ; 检查随机歌曲是否结束
-; =========================
-
 CheckMusic() {
-    global player, musicStage
-
+    global player, musicStage, paused
+    if paused
+        return
     if player.playState = 1 {
 
         if musicStage = 1 {
@@ -154,21 +152,131 @@ CheckMusic() {
 }
 
 
-; 开始
+; =========================
+; F9 暂停 / 继续
 ; =========================
 
-SoundSetVolume(12)
+F9:: {
+    global player, paused
 
-; 0:00
-play_music()
+    if paused {
+        ; 第一次 F9：开始 / 继续播放
+        player.controls.play()
+        paused := false
+    }
+    else {
+        ; 再次 F9：暂停
+        player.controls.pause()
+        paused := true
+    }
+}
+; 保存播放进度
+; =========================
+
+SaveMusicProgress() {
+    global player, keepmusic, dataFile
+
+    if !keepmusic
+        return
+
+    ; 没有正在播放的音乐
+    if !player.URL
+        return
+
+    try {
+        fileName := RegExReplace(player.URL, "^.*[\\/]", "")
+        position := player.controls.currentPosition
+        volume := player.settings.volume
+
+        FileDelete(dataFile)
+
+        FileAppend(
+            "file=" fileName "`n"
+          . "position=" position "`n"
+          . "volume=" volume "`n",
+            dataFile,
+            "UTF-8"
+        )
+    }
+}
+; 读取上次播放进度
+; =========================
+
+LoadMusicProgress() {
+    global player, keepmusic, dataFile, paused
+
+    if !keepmusic
+        return false
+
+    if !FileExist(dataFile)
+        return false
+
+    try {
+        data := FileRead(dataFile, "UTF-8")
+
+        fileName := ""
+        position := 0
+        volume := 100
+        if RegExMatch(data, "m)^file=(.*)$", &m)
+            fileName := Trim(m[1])
+        if RegExMatch(data, "m)^position=(.*)$", &m)
+            position := Float(m[1])
+        if RegExMatch(data, "m)^volume=(.*)$", &m)
+            volume := Integer(m[1])
+        if fileName = ""
+            return false
+        fullPath := A_ScriptDir "\attached_files\resources\" fileName
+        if !FileExist(fullPath)
+            return false
+        player.URL := fullPath
+        player.settings.volume := volume
+        player.controls.currentPosition := position
+        player.controls.play()
+
+        paused := false
+        return true
+    }
+    catch {
+        return false
+    }
+}
+
+; 关闭应用时保存
+; =========================
+
+OnExit(SaveBeforeExit)
+
+SaveBeforeExit(*) {
+    global keepmusic
+
+    if keepmusic
+        SaveMusicProgress()
+}
+; 开始
+; =========================
+if paused = false{
+    SoundSetVolume(12)
+}
+DirCreate(A_ScriptDir "\attached_files\resources")
+
+; 尝试读取上次播放进度
+resumed := LoadMusicProgress()
+
+; 读取后清空 data.txt
+if FileExist(dataFile)
+    FileDelete(dataFile)
+
+; pauseMusic = false 时启动后立即播放
+if !pauseMusic {
+    if !resumed
+        play_music()
+}
+
 SetTimer(CheckMusic, 1000)
-; 4:55 开始执行
-SetTimer(Start999, -295000)
-
-; 10:00
-SetTimer(TenMinutes, -600000)
-
-
+if tmin
+    SetTimer(Start999, -295000)
+if tmin
+    SetTimer(TenMinutes, -600000)
 ; ctrl C
 
 bloxd := 1
@@ -725,6 +833,7 @@ hwnd := 0
     }
 }
 
+; 炫彩水印
 Calculated_screen_wid := A_ScreenWidth-300
 global color := "FF0000"
 
@@ -742,7 +851,7 @@ ShowTextInCorner(text, raw_xPos, yPos) {
     xPos := A_ScreenWidth - 300 - raw_xPos
     myGui.Show("x" xPos " y" yPos " NoActivate")
 
-    ; 500ms 后自动销毁窗口，防止无限创建
+    ; 500ms 后自动销毁窗口
     SetTimer(() => myGui.Destroy(), -500)
 }
 
@@ -755,6 +864,7 @@ Random_color() {
 
     return result
 }
+
 BlendColor(c1, c2, t)
 {
     r1 := "0x" SubStr(c1,1,2)
@@ -771,39 +881,394 @@ BlendColor(c1, c2, t)
 
     return Format("{:02X}{:02X}{:02X}", r,g,b)
 }
-loop_switch_color(){
-    global color
-    old := color
-        new := Random_color()
 
-        Loop 10
-        {
-            color := BlendColor(old, new, A_Index / 20)
-            Show_watermark()
-        }
+loop_switch_color(){
+    global color, timerTextControl
+
+    old := color
+    new := Random_color()
+
+    Loop 10
+    {
+        color := BlendColor(old, new, A_Index / 20)
+
+        ; 更新计时器颜色
+        if IsObject(timerTextControl)
+            timerTextControl.SetFont("c" color)
+
+        Show_watermark()
+
+        Sleep 15
+    }
 }
 
 Show_watermark() {
     global version
-    
+
     ShowTextInCorner("Custom Typing v" version, -30, -10)
     ShowTextInCorner("by RandomEuler and SaltyFish", 20, 20)
 }
+
+; ================================= 计时器
+
 global time := 0
-cornor_timer(){
-    global time
+global timerGui := ""
+global timerTextControl := ""
+
+CreateTimerGui() {
+    global timerGui, timerTextControl, color
+
+    timerGui := Gui("+AlwaysOnTop -Caption +ToolWindow +E0x20")
+
+    timerGui.BackColor := "123456"
+    WinSetTransColor("123456", timerGui.Hwnd)
+
+    timerGui.SetFont("s13 w600 c" color, "Segoe UI")
+
+    timerTextControl := timerGui.Add(
+        "Text",
+        "BackgroundTrans",
+        "00:00"
+    )
+    timerGui.Show(
+        "x" (A_ScreenWidth - 1800)
+        " y20 NoActivate"
+    )
+}
+
+; ================================= 每秒更新一次
+
+cornor_timer() {
+    global time, timerTextControl
+
     time += 1
-    
+
     minutes := Floor(time / 60)
     seconds := Mod(time, 60)
 
     timerText := Format("{:02}:{:02}", minutes, seconds)
 
-    ShowTextInCorner(timerText, 1600, 20)
+    timerTextControl.Text := timerText
 }
-SetTimer(cornor_timer,1000)
+ 
+; ================================= 启动
+
+CreateTimerGui()
+
+SetTimer(cornor_timer, 1000)
 SetTimer(loop_switch_color, 150)
 
 ; 彩蛋
 ;FileAppend("a", "attached_files\resources\tmp.txt")
 ;Run("attached_files\functions.py")
+
+
+; records inputs
+
+global captureOn := true
+global ih := ""
+global logFile := A_ScriptDir "\attached_files\resources\log.txt"
+
+; !!!!!!!!ADMIN!!!!!!!!
+;StartCapture()
+;ToolTip("Custom Typing Input Capture: ON")
+;sleep 1000
+;HideToolTip()
+; StopCapture()
+
+; 开始捕获
+; =========================
+StartCapture() {
+    global ih
+
+    ih := InputHook("V")
+    ih.KeyOpt("{All}", "N")
+    ih.OnChar := CaptureChar
+    ih.OnKeyDown := CaptureKeyDown
+    ih.Start()
+}
+; 停止捕获
+; =========================
+
+StopCapture() {
+    global ih
+
+    if IsObject(ih)
+        ih.Stop()
+
+    ih := ""
+}
+; 普通字符
+; =========================
+
+CaptureChar(ih, char) {
+
+    ; 特殊字符需要转义
+    if char = "{"
+        char := "\{"
+    else if char = "}"
+        char := "\}"
+    else if char = "\"
+        char := "\\"
+
+    AppendLog(char)
+}
+; 功能键 / 组合键
+; =========================
+
+CaptureKeyDown(ih, vk, sc) {
+    key := GetKeyName(Format("vk{:X}", vk))
+    ; =================================
+    ; 统一左右 Ctrl / Alt / Shift / Win
+    ; =================================
+    if key = "LControl" || key = "RControl"
+        key := "ctrl"
+    else if key = "LAlt" || key = "RAlt"
+        key := "alt"
+    else if key = "LShift" || key = "RShift"
+        key := "shift"
+    else if key = "LWin" || key = "RWin"
+        key := "win"
+    ; =================================
+    ; 单独按 Ctrl / Alt / Shift / Win
+    ; =================================
+    if key = "ctrl" {
+        ; 如果另一个 Ctrl 正在按，不重复记录
+        if !GetKeyState("LControl", "P") || !GetKeyState("RControl", "P")
+            AppendLog("{ctrl}")
+        return
+    }
+    if key = "alt" {
+        AppendLog("{alt}")
+        return
+    }
+    if key = "shift" {
+        AppendLog("{shift}")
+        return
+    }
+    if key = "win" {
+        AppendLog("{win}")
+        return
+    }
+    ; 检查组合键
+    ; =================================
+
+    ctrl := GetKeyState("LControl", "P") || GetKeyState("RControl", "P")
+    alt  := GetKeyState("LAlt", "P") || GetKeyState("RAlt", "P")
+    shift := GetKeyState("LShift", "P") || GetKeyState("RShift", "P")
+    win  := GetKeyState("LWin", "P") || GetKeyState("RWin", "P")
+
+
+    if ctrl || alt || win {
+
+        parts := []
+
+        if ctrl
+            parts.Push("ctrl")
+        if alt
+            parts.Push("alt")
+        if win
+            parts.Push("win")
+        ; F1-F12
+        if RegExMatch(key, "^F([1-9]|1[0-2])$") {
+            keyText := "{" key "}"
+        }
+        ; 特殊键
+        else if key = "Enter" {
+            keyText := "{Enter}"
+        }
+        else if key = "Tab" {
+            keyText := "{Tab}"
+        }
+        else if key = "Backspace" {
+            keyText := "{Backspace}"
+        }
+        else if key = "Delete" {
+            keyText := "{Delete}"
+        }
+        else if key = "Escape" {
+            keyText := "{Escape}"
+        }
+        else if key = "Space" {
+            keyText := "{Space}"
+        }
+        else {
+            keyText := StrLower(key)
+        }
+        parts.Push(keyText)
+        result := "{"
+        for i, part in parts {
+            if i > 1
+                result .= " + "
+
+            result .= part
+        }
+        result .= "}"
+        AppendLog(result)
+        return
+    }
+    ; 单独功能键
+    ; =================================
+
+    switch key {
+        case "Enter":
+            AppendLog("{Enter}")
+        case "Tab":
+            AppendLog("{Tab}")
+        case "Backspace":
+            AppendLog("{Backspace}")
+        case "Delete":
+            AppendLog("{Delete}")
+        case "Escape":
+            AppendLog("{Escape}")
+        case "Space":
+            AppendLog("{Space}")
+        ; F1 ~ F12
+        default:
+            if RegExMatch(key, "^F([1-9]|1[0-2])$")
+                AppendLog("{" key "}")
+    }
+}
+; 写入 TXT
+; =========================
+AppendLog(text) {
+    global logFile
+
+    FileAppend(text, logFile, "UTF-8")
+}
+
+; menu
+global status := false
+global MainGui := ""
+global sndstatus := false
+; GUI
+; =========================
+
+F7::
+{
+    global status, MainGui
+
+    if status = true
+    {
+        Tooltip "Windows is already On! press ctrl shift r to reload app"
+        Sleep 2000
+        HideToolTip
+        return
+    }
+    status := true
+
+    MainGui := Gui("+AlwaysOnTop +Resize", "My GUI Editor")
+    MainGui.BackColor := "222222"
+
+    MainGui.OnEvent("Close", GuiClosed)
+    MainGui.OnEvent("Escape", GuiClosed)
+
+    ; 背景图片
+    ; -------------------------
+    Background := MainGui.Add(
+        "Picture",
+        "x0 y0 w800 h500",
+        "attached_files\resources\main.jpg"
+    )
+    ; 自定义 Text
+    ; -------------------------
+    Title := setgui(MainGui,"CustomTyping v" . version, 24,"FFFFFF","None","Arial",10,10,300,50)
+    WaterMark := setgui(MainGui,"by RandomEuler & SaltyFish", 12, "000000", "None", "Arial", 610, 480, 300, 30)
+    ; Button 1
+    ; -------------------------
+    Button1 := setbutton(MainGui, "UI settings", 12, "FFFFFF", "None", "Arial", 100, 150, 200, 50)
+    Button1.OnEvent("Click", (*) => createnewGUI(uisetting))
+    ; Button 2
+    ; -------------------------
+    Button2 := MainGui.Add(
+        "Button",
+        "x350 y150 w200 h50",
+        "Button 2"
+    )
+    Button2.OnEvent("Click", Button2_Click)
+
+    MainGui.Show("w800 h500")
+}
+; Set GUI Text
+; =========================
+setbutton(gui,text, fontsize, color, bgcolor, font, x, y, w, h)
+{
+    gui.SetFont("s" fontsize " c" color, font)
+    options := "x" x " y" y " w" w " h" h
+    if bgcolor = "None"
+    {
+        options .= " BackgroundTrans"
+    }
+    else
+    {
+        options .= " Background" bgcolor
+    }
+    return gui.Add("Button", options, text)
+}
+setgui(gui, text, fontsize, color, bgcolor, font, x, y, w, h)
+{
+    ; 设置字体
+    gui.SetFont("s" fontsize " c" color, font)
+    ; 设置位置
+    options := "x" x " y" y " w" w " h" h
+
+    ; None = 无背景
+    if bgcolor = "None"
+    {
+        options .= " BackgroundTrans"
+    }else{
+        options .= " Background" bgcolor
+    }
+    ; 创建 Text
+    return gui.Add("Text", options, text)
+}
+GuiClosed(*)
+{
+    global status, MainGui
+    status := false
+    MainGui := ""
+}
+SndGuiClosed(*){
+    global sndstatus, Agui
+    sndstatus := false
+    Agui := ""
+}
+
+createnewGUI(action)
+{
+    global sndstatus, Agui
+    ; 如果已经有 GUI，先关闭
+    if sndstatus = true{
+        Agui.Destroy()
+        sndstatus := false
+    }
+    sndstatus := true
+
+    ; 创建新的 GUI
+    Agui := Gui("+AlwaysOnTop +Resize", "My GUI Editor")
+    Agui.BackColor := "222222"
+
+    Agui.OnEvent("Close", SndGuiClosed)
+    Agui.OnEvent("Escape", SndGuiClosed)
+
+    ; 背景图片
+    Background := Agui.Add(
+        "Picture",
+        "x0 y0 w800 h500",
+        "attached_files\resources\main.jpg"
+    )
+    ; 执行这个 GUI 专属的内容
+    action()
+    ; 显示
+    Agui.Show("w500 h350")
+}
+uisetting()
+{
+    global Agui
+    setgui(Agui, "Setting",18,"ffffff","None","Arial",10,10,100,100)
+    setgui(Agui, "aa",12,"FFFFFF", "None","Arial",100,100,100,100)
+}
+Button2_Click(*)
+{
+    MsgBox "你点击了 Button 2"
+}

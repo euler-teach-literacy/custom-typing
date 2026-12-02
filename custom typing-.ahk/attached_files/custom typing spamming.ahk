@@ -1,6 +1,8 @@
 #Requires AutoHotkey v2.0 
+version := "1.0"
 global speed
-speed := 31
+speed := 20
+
 +^F1::{
     ExitApp()
 }
@@ -15,8 +17,12 @@ F3_toggle := false
 SpamClick() {
     Click()
 }
+SpamRightCLC(){
+    Click("Right")
+}
 SpamPaste(){
     Send "^v"
+    Send "{Enter}"
 }
 +!F1:: {
     global spam_mode
@@ -26,6 +32,12 @@ SpamPaste(){
 
 }
 #HotIf spam_mode
+;q::{
+;    Click()
+;}
+;q up::{
+;    SetTimer(SpamClick,0)
+;}
 `:: {                 ; 按下 `
     global speed
     SetTimer(SpamClick, speed)   ; 开始连点
@@ -33,6 +45,14 @@ SpamPaste(){
 ` up:: {              ; 松开 `
     SetTimer(SpamClick, 0)       ; 停止连点
 }
+~:: {
+   global speed
+   SetTimer(SpamRightCLC, speed) 
+}
+~ up::{
+    SetTimer(SpamRightCLC, 0)
+}
+
 F1:: {          ;spam click
     global F1_toggle, spam_mode, speed
     if !spam_mode
@@ -104,6 +124,7 @@ F3:: {
 CustomSpam() {
     global spam_text
     Send spam_text
+    Send "{Enter}"
 }
 +^r::{
     MsgBox "reloading"
